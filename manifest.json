@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "freee 勤怠サマリー",
+  "version": "2.0.0",
+  "description": "月間勤務時間の過不足と本日の退勤目安を表示",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://kintaiplus.freee.co.jp/admin/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "style.css"
+      ]
+    }
+  ]
+}
