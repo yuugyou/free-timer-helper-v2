@@ -73,7 +73,7 @@
   }
 
   // 由出退勤时间推导工时（用于缺少所定/労働合計时的兜底）
-  function parseClockPairToMinutes(clockInText, clockOutText) {
+  function parseClockPairToMinutes(clockInText, clockOutText, rest = 60) {
     const clockIn = parseClockTime(clockInText);
     const clockOut = parseClockTime(clockOutText);
 
@@ -83,7 +83,7 @@
       clockOut.hours * 60 + clockOut.minutes - (clockIn.hours * 60 + clockIn.minutes);
     if (diffMinutes < 0) diffMinutes += 24 * 60;
 
-    return Math.max(0, diffMinutes - 60);
+    return Math.max(0, diffMinutes - rest);
   }
 
   // 分钟转文本："8時間00分"
@@ -148,6 +148,7 @@
       const clockInIndex = cells.findIndex(text => text === "出勤");
       const clockOutIndex = cells.findIndex(text => text === "退勤");
       const prescribedIndex = cells.findIndex(text => text === "所定");
+      const breakIndex = cells.findIndex(text => text === "休憩" || text === "休憩時間" || text === "休憩合計");
       const workTotalIndex = cells.findIndex(text => text.includes("労働合計"));
 
       if (dateIndex !== -1 && scheduleIndex !== -1 && prescribedIndex !== -1) {
@@ -159,7 +160,8 @@
           clockInIndex,
           clockOutIndex,
           prescribedIndex,
-          workTotalIndex
+          workTotalIndex,
+          breakIndex
         };
       }
     }
@@ -220,6 +222,8 @@
       const clockOutText = indexes.clockOutIndex !== -1 ? cells[indexes.clockOutIndex] || "" : "";
       const prescribedText = cells[indexes.prescribedIndex] || "";
       const workTotalText = indexes.workTotalIndex !== -1 ? cells[indexes.workTotalIndex] || "" : "";
+      const breakText = indexes.breakIndex !== -1 ? cells[indexes.breakIndex] || "" : "";
+      const breakMinutes = parseFreeeTimeToMinutes(breakText);
 
       // 只统计含“フレックス”的行
       if (!scheduleText.includes("フレックス")) {
@@ -237,7 +241,7 @@
       const hasSingleClockTime = (hasClockIn || hasClockOut) && !hasBothClockTimes;
 
       const workMinutesFromClockPair = hasBothClockTimes
-        ? parseClockPairToMinutes(clockInText, clockOutText)
+        ? parseClockPairToMinutes(clockInText, clockOutText, breakMinutes ?? 60)
         : null;
 
       // 优先级：所定 > 労働合計 > 出退勤对时
@@ -273,6 +277,7 @@
         prescribedText,
         workTotalText,
         workTotalMinutes,
+        breakMinutes,
         completedWorkMinutes,
         hasSingleClockTime
       });
@@ -307,12 +312,7 @@
   const modeKey = "freee-time-helper-v2-mode";
   let mode = "average";
   try { if (localStorage.getItem(modeKey) === "today") mode = "today"; } catch {}
-  function departure(start, gap, days, strategy, rest = 60) {
-    const base = start + DAILY_WORK_MINUTES + rest;
-    const raw = base + Math.ceil(gap / (strategy === "today" ? 1 : Math.max(1, days)));
-    const end = Math.min(1320, Math.max(900, start, raw));
-    return { end, raw, adjustment: end - base, remaining: gap - (end - base) };
-  }
+  const departure = globalThis.FreeeTimeMath.departure;
   function clock(n) { return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0"); }
   function todayRow(result, month) {
     const now = new Date();
@@ -337,7 +337,7 @@
     const signed = (balance < 0 ? "−" : balance > 0 ? "+" : "±") + formatMinutes(Math.abs(balance));
     const today = todayRow(result,month);
     const t = today && parseClockTime(today.clockInText);
-    const plan = t && departure(t.hours*60+t.minutes,result.currentGapMinutes,result.remainingWorkdayCount,mode);
+    const plan = t && t.hours*60+t.minutes < 1320 && departure(t.hours*60+t.minutes,result.currentGapMinutes,result.remainingWorkdayCount,mode,today.breakMinutes > 0 ? today.breakMinutes : 60);
     const progress = clamp(result.completedMinutes/result.monthlyTargetMinutes*100,0,100);
     const panel = document.createElement("div");
     panel.id = PANEL_ID;
