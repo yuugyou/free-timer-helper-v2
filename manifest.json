@@ -9,6 +9,7 @@
         "https://kintaiplus.freee.co.jp/admin/*"
       ],
       "js": [
+        "math.js",
         "content.js"
       ],
       "css": [
